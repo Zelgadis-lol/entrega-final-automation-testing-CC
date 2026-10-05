@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Pytest
+.pytest_cache/
+pytest-cache-files-*/
+
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Reportes generados
+reports/*.html
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
