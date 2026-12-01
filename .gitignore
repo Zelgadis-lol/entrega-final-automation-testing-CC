@@ -12,7 +12,7 @@ venv/
 env/
 
 # Reportes generados
-reports/*.html
+reports/
 
 # Archivos del sistema
 .DS_Store

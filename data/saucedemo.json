@@ -1,0 +1,30 @@
+{
+  "login_valido": {
+    "usuario": "standard_user",
+    "password": "secret_sauce"
+  },
+  "login_invalido": {
+    "password-incorrecto": {
+      "usuario": "standard_user",
+      "password": "password_invalido",
+      "mensaje": "Epic sadface: Username and password do not match any user in this service"
+    },
+    "usuario-bloqueado": {
+      "usuario": "locked_out_user",
+      "password": "secret_sauce",
+      "mensaje": "Epic sadface: Sorry, this user has been locked out."
+    }
+  },
+  "compradores": {
+    "compradora-argentina": {
+      "nombre": "Ana",
+      "apellido": "Pérez",
+      "codigo_postal": "1425"
+    },
+    "comprador-eeuu": {
+      "nombre": "Taylor",
+      "apellido": "Reed",
+      "codigo_postal": "02108"
+    }
+  }
+}

@@ -1,82 +1,93 @@
-from datetime import datetime
+import json
+import logging
 from pathlib import Path
 
 import pytest
-from selenium import webdriver
-from selenium.webdriver.common.by import By
 
-from utils.helpers import hacer_login, obtener_primer_producto, esperar_elemento, esperar_url
+from pages.carrito import PaginaCarrito
+from pages.checkout import (
+    PaginaConfirmacionCheckout,
+    PaginaDatosCheckout,
+    PaginaResumenCheckout,
+)
+from pages.inventario import PaginaInventario
+from pages.login import PaginaLogin
+
+
+logger = logging.getLogger(__name__)
+pytestmark = pytest.mark.ui
+ruta_datos = Path(__file__).resolve().parents[1] / "data" / "saucedemo.json"
+datos = json.loads(ruta_datos.read_text(encoding="utf-8"))
 
 
 @pytest.fixture
-def driver(request):
-    """Abre el navegador antes de cada test y lo cierra al final."""
-    navegador = webdriver.Chrome()
-    navegador.maximize_window()
+def inventario(driver):
+    login = PaginaLogin(driver)
+    login.abrir()
+    login.iniciar_sesion(**datos["login_valido"])
 
-    yield navegador
-
-    if request.node.rep_call.failed:
-        carpeta = Path("reports/screenshots")
-        carpeta.mkdir(parents=True, exist_ok=True)
-
-        fecha = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        nombre_archivo = f"{request.node.name}_{fecha}.png"
-        ruta = carpeta / nombre_archivo
-
-        navegador.save_screenshot(str(ruta))
-
-    navegador.quit()
+    pagina = PaginaInventario(driver)
+    pagina.esperar_carga()
+    return pagina
 
 
-def test_login_exitoso(driver):
-    hacer_login(driver)
-
-    titulo = esperar_elemento(driver, (By.CLASS_NAME, "title")).text
-    logo = esperar_elemento(driver, (By.CLASS_NAME, "app_logo")).text
-
-    assert "/inventory.html" in driver.current_url
-    assert titulo == "Products"
-    assert logo == "Swag Labs"
+def test_login_exitoso(inventario):
+    assert inventario.obtener_encabezado() == ("Products", "Swag Labs")
 
 
-def test_catalogo_de_productos(driver):
-    hacer_login(driver)
+@pytest.mark.parametrize("caso", datos["login_invalido"].values(), ids=datos["login_invalido"])
+def test_login_invalido(driver, caso):
+    login = PaginaLogin(driver)
+    login.abrir()
+    login.iniciar_sesion(caso["usuario"], caso["password"])
 
-    titulo = esperar_elemento(driver, (By.CLASS_NAME, "title")).text
-    menu = esperar_elemento(driver, (By.ID, "react-burger-menu-btn"))
-    filtro = esperar_elemento(driver, (By.CLASS_NAME, "product_sort_container"))
-    productos = driver.find_elements(By.CLASS_NAME, "inventory_item")
+    assert login.obtener_error() == caso["mensaje"]
+    assert login.formulario_visible()
 
-    nombre, precio = obtener_primer_producto(driver)
 
-    print(f"Primer producto: {nombre}")
-    print(f"Precio: {precio}")
+def test_catalogo_de_productos(inventario):
+    titulo, _ = inventario.obtener_encabezado()
+    nombre, precio = inventario.datos_primer_producto()
+    logger.info("Primer producto del catálogo: %s, %s", nombre, precio)
 
     assert titulo == "Products"
-    assert menu.is_displayed()
-    assert filtro.is_displayed()
-    assert len(productos) > 0
-    assert nombre != ""
-    assert precio != ""
+    assert inventario.menu_visible()
+    assert inventario.filtro_visible()
+    assert nombre
+    assert precio
 
 
-def test_agregar_producto_al_carrito(driver):
-    hacer_login(driver)
+def test_agregar_producto_al_carrito(driver, inventario):
+    producto = inventario.datos_primer_producto()
+    inventario.agregar_primer_producto()
+    assert inventario.cantidad_en_carrito() == "1"
+    inventario.abrir_carrito()
 
-    nombre_producto, precio_producto = obtener_primer_producto(driver)
+    carrito = PaginaCarrito(driver)
+    carrito.esperar_carga()
+    assert carrito.datos_producto() == producto
 
-    boton_agregar = esperar_elemento(driver, (By.ID, "add-to-cart-sauce-labs-backpack"))
-    boton_agregar.click()
 
-    contador_carrito = esperar_elemento(driver, (By.CLASS_NAME, "shopping_cart_badge")).text
-    carrito = esperar_elemento(driver, (By.CLASS_NAME, "shopping_cart_link"))
-    carrito.click()
-    esperar_url(driver, "/cart.html")
+@pytest.mark.parametrize("comprador", datos["compradores"].values(), ids=datos["compradores"])
+def test_checkout_completo(driver, inventario, comprador):
+    producto = inventario.datos_primer_producto()
+    inventario.agregar_primer_producto()
+    inventario.abrir_carrito()
 
-    producto_en_carrito = esperar_elemento(driver, (By.CSS_SELECTOR, ".cart_item .inventory_item_name")).text
-    precio_en_carrito = esperar_elemento(driver, (By.CSS_SELECTOR, ".cart_item .inventory_item_price")).text
+    carrito = PaginaCarrito(driver)
+    carrito.esperar_carga()
+    assert carrito.datos_producto() == producto
+    carrito.iniciar_checkout()
 
-    assert contador_carrito == "1"
-    assert producto_en_carrito == nombre_producto
-    assert precio_en_carrito == precio_producto
+    datos_checkout = PaginaDatosCheckout(driver)
+    datos_checkout.esperar_carga()
+    datos_checkout.continuar_con_datos(**comprador)
+
+    resumen = PaginaResumenCheckout(driver)
+    resumen.esperar_carga()
+    assert resumen.datos_producto() == producto
+    resumen.confirmar_pedido()
+
+    confirmacion = PaginaConfirmacionCheckout(driver)
+    confirmacion.esperar_carga()
+    assert confirmacion.obtener_confirmacion() == "Thank you for your order!"
